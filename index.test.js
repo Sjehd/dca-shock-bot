@@ -304,6 +304,57 @@ test("simulateDCA handles shock events", () => {
   assert(withShock.maxDrawdownPct <= -25);
 });
 
+test("simulateDCA schedules fractional-year shocks in the selected frequency", () => {
+  const params = {
+    weeklyAmount: 100,
+    years: 3,
+    annualReturnPct: 0,
+    annualFeePct: 0,
+    shockPct: -50,
+    shockYear: 1.5
+  };
+  const weekly = simulateDCA({ ...params, frequency: "weekly" });
+  const monthly = simulateDCA({ ...params, frequency: "monthly" });
+
+  assert.deepStrictEqual(weekly.series.slice(76, 78), [7700, 3900]);
+  assert.deepStrictEqual(monthly.series.slice(16, 18), [1700, 900]);
+});
+
+test("simulateDCA measures a first-period shock and counts elapsed recovery", () => {
+  const params = {
+    weeklyAmount: 100,
+    years: 1,
+    annualReturnPct: 0,
+    annualFeePct: 0,
+    shockPct: -50,
+    shockYear: 0
+  };
+  const weekly = simulateDCA({ ...params, frequency: "weekly" });
+  const monthly = simulateDCA({ ...params, frequency: "monthly" });
+
+  assert.strictEqual(weekly.series[0], 50);
+  assert.strictEqual(weekly.maxDrawdownPct, -50);
+  assert.strictEqual(weekly.recoveryWeeks, 1);
+  assert.strictEqual(monthly.maxDrawdownPct, -50);
+  assert.strictEqual(monthly.recoveryWeeks, 4);
+});
+
+test("simulateDCA applies a final-period shock even when recovery falls outside the horizon", () => {
+  const result = simulateDCA({
+    weeklyAmount: 100,
+    years: 1,
+    annualReturnPct: 0,
+    annualFeePct: 0,
+    shockPct: -50,
+    shockYear: 1
+  });
+
+  assert.strictEqual(result.contributed, 5200);
+  assert.strictEqual(result.finalValue, 2600);
+  assert.strictEqual(result.maxDrawdownPct, -50);
+  assert.strictEqual(result.recoveryWeeks, null);
+});
+
 test("simulateDCA calculates recovery time", () => {
   const result = simulateDCA({
     weeklyAmount: 100,
