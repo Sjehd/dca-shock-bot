@@ -27,6 +27,7 @@ const {
   lastCall,
   floodState,
   computeGoal,
+  sendGoal,
   simCallbackData,
   normalizeMixAllocations
 } = require("./index.js");
@@ -789,12 +790,47 @@ test("computeGoal always returns finite, positive contributions", () => {
   }
 });
 
-test("computeGoal keeps normal results unchanged", () => {
-  const g = computeGoal(1000000, 20, 10);
-  assert.strictEqual(g.target, 1000000);
-  assert.strictEqual(g.years, 20);
-  assert.strictEqual(g.annualReturn, 10);
-  assertClose(g.weeklyNeeded, 320.31, 0.01); // same as pre-fix formula
+test("computeGoal reaches the target in both simulation frequencies", () => {
+  for (const [target, years, annualReturn] of [
+    [1000000, 20, 10],
+    [25000, 2.3, 0],
+    [80000, 3.1, -15]
+  ]) {
+    const goal = computeGoal(target, years, annualReturn);
+    assert.strictEqual(goal.target, target);
+    assert.strictEqual(goal.years, years);
+    assert.strictEqual(goal.annualReturn, annualReturn);
+    for (const [frequency, amount] of [["weekly", goal.weeklyNeeded], ["monthly", goal.monthlyNeeded]]) {
+      const result = simulateDCA({
+        weeklyAmount: amount,
+        frequency,
+        years: goal.years,
+        annualReturnPct: goal.annualReturn
+      });
+      assertClose(result.finalValue, target, 0.00001);
+    }
+  }
+});
+
+test("the goal card simulates the displayed whole weekly contribution", () => {
+  const ctx = { reply: (text, options) => ({ text, ...options }) };
+  const target = 12000;
+  const card = sendGoal(ctx, 88001, target, 1.2, 5);
+  const callback = buttonActions(inlineRows(card)).find((action) => action.startsWith("sim:"));
+  const [, amount, years, annualReturnPct] = callback.split(":").map(Number);
+
+  assert(card.text.includes(`/dca ${amount} ${years} ${annualReturnPct}`));
+  const params = { years, annualReturnPct };
+  assert(simulateDCA({ ...params, weeklyAmount: amount }).finalValue >= target);
+  assert(simulateDCA({ ...params, weeklyAmount: amount - 1 }).finalValue < target);
+});
+
+test("the goal card omits a simulation that would clamp the weekly contribution", () => {
+  const ctx = { reply: (text, options) => ({ text, ...options }) };
+  const card = sendGoal(ctx, 88002, 1e12, 1, 0);
+
+  assert.match(card.text, /Weekly simulation supports up to/);
+  assert(!buttonActions(inlineRows(card)).some((action) => action.startsWith("sim:")));
 });
 
 test("simCallbackData matches the sim action pattern and fits in 64 bytes", () => {
