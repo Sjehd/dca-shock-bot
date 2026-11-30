@@ -93,3 +93,9 @@
 - index.js (main bot logic)
 - index.test.js (unit tests)
 - README.md (documentation)
+
+## Contributor handoff (2026-11-30)
+
+- Shock timing, drawdown, and goal calculator fixes merged in #33 and #34.
+- Aligned local development, CI, and the Docker image on Node.js 24 LTS.
+- Made `npm test` portable and added contributor setup and pull request guidance.
