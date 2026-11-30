@@ -851,7 +851,7 @@ function roundTo(value, decimals) {
 }
 
 /**
- * Reverse DCA: weekly contribution needed to reach a target.
+ * Reverse DCA: contribution needed per period to reach a target.
  * Inputs are untrusted (command text / callback data) and are clamped so the
  * result is always finite and positive.
  * @returns {{target:number, years:number, annualReturn:number, weeklyNeeded:number, monthlyNeeded:number}}
@@ -861,13 +861,17 @@ function computeGoal(target, years, annualReturn) {
   const y = roundTo(clamp(toNum(years, 20), GOAL_LIMITS.years.min, GOAL_LIMITS.years.max), 1);
   const r = roundTo(clamp(toNum(annualReturn, 10), GOAL_LIMITS.annualReturnPct.min, GOAL_LIMITS.annualReturnPct.max), 1);
 
-  const weeks = y * 52;
-  const weeklyRate = Math.pow(1 + r / 100, 1 / 52) - 1;
-  const weeklyNeeded = weeklyRate === 0
-    ? t / weeks
-    : t * weeklyRate / (Math.pow(1 + weeklyRate, weeks) - 1);
-
-  return { target: t, years: y, annualReturn: r, weeklyNeeded, monthlyNeeded: weeklyNeeded * 52 / 12 };
+  // With no starting balance, doubling every deposit doubles the final value.
+  const unitContribution = { weeklyAmount: 1, years: y, annualReturnPct: r };
+  const weeklyFinalValue = simulateDCA({ ...unitContribution, frequency: "weekly" }).finalValue;
+  const monthlyFinalValue = simulateDCA({ ...unitContribution, frequency: "monthly" }).finalValue;
+  return {
+    target: t,
+    years: y,
+    annualReturn: r,
+    weeklyNeeded: t / weeklyFinalValue,
+    monthlyNeeded: t / monthlyFinalValue
+  };
 }
 
 /**
@@ -885,19 +889,25 @@ function sendGoal(ctx, userId, rawTarget, rawYears, rawAnnualReturn) {
   const { target, years, annualReturn, weeklyNeeded, monthlyNeeded } = computeGoal(rawTarget, rawYears, rawAnnualReturn);
   const cur = userState.get(userId) || clampParams({});
   const curr = cur.currency || "usd";
+  const weeklyContribution = Math.ceil(weeklyNeeded);
+  const monthlyContribution = Math.ceil(monthlyNeeded);
+  const canSimulate = weeklyContribution <= LIMITS.weeklyAmount.max;
+  const nextStep = canSimulate
+    ? `Try /dca ${weeklyContribution} ${years} ${annualReturn} to simulate`
+    : `Weekly simulation supports up to ${formatMoney(LIMITS.weeklyAmount.max, curr)} per contribution. Try a longer timeline or a smaller target.`;
 
   const msg =
     `🎯 <b>Goal Calculator</b>\n\n` +
     `Target: <b>${escHtml(formatMoney(target, curr))}</b>\n` +
     `Timeline: <b>${escHtml(`${years} years`)}</b>\n` +
     `Expected return: <b>${escHtml(`${annualReturn}%`)}</b>\n\n` +
-    `<b>You need to invest:</b>\n` +
-    `💵 ${escHtml(formatMoney(weeklyNeeded, curr))}/week\n` +
-    `💵 ${escHtml(formatMoney(monthlyNeeded, curr))}/month\n\n` +
-    `<i>${escHtml(`Tip: Try /dca ${Math.round(weeklyNeeded)} ${years} ${annualReturn} to simulate`)}</i>`;
+    `<b>Estimated contributions (rounded up)</b>\n` +
+    `💵 ${escHtml(formatMoney(weeklyContribution, curr))}/week\n` +
+    `💵 ${escHtml(formatMoney(monthlyContribution, curr))}/month\n\n` +
+    `<i>${escHtml(nextStep)}</i>`;
 
   const kb = Markup.inlineKeyboard([
-    [Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyNeeded, years, annualReturn))],
+    ...(canSimulate ? [[Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyContribution, years, annualReturn))]] : []),
     [Markup.button.callback("🎯 $500k goal", "goal:500000"), Markup.button.callback("🎯 $1M goal", "goal:1000000")],
     [Markup.button.callback("✕ Close", "close")]
   ]);
@@ -1662,6 +1672,7 @@ module.exports = {
 
   // Goal calculator
   computeGoal,
+  sendGoal,
   simCallbackData,
 
   // Financial calculations
