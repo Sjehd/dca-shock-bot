@@ -58,13 +58,11 @@ function simulateDCA(params, deps) {
 
   let shockPeriod = null;
   if (p.shockPct !== null && p.shockYear !== null) {
-    shockPeriod = Math.min(totalPeriods, Math.max(1, Math.floor(p.shockYear) * periodsPerYear));
+    shockPeriod = Math.min(totalPeriods, Math.max(1, Math.floor(p.shockYear * periodsPerYear)));
   }
 
   let preShockPeak = null;
   let recoveryPeriods = null;
-  let shockApplied = false;
-  let afterShockCounter = 0;
 
   for (let period = 1; period <= totalPeriods; period++) {
     portfolio += p.weeklyAmount;
@@ -74,10 +72,9 @@ function simulateDCA(params, deps) {
     if (feeFactor < 1) portfolio *= feeFactor;
 
     if (shockPeriod !== null && period === shockPeriod) {
-      preShockPeak = peak > 0 ? peak : portfolio;
+      peak = Math.max(peak, portfolio);
+      preShockPeak = peak;
       portfolio *= 1 + p.shockPct / 100;
-      shockApplied = true;
-      afterShockCounter = 0;
     }
 
     if (portfolio > peak) peak = portfolio;
@@ -87,9 +84,8 @@ function simulateDCA(params, deps) {
       if (dd < maxDrawdown) maxDrawdown = dd;
     }
 
-    if (shockApplied && recoveryPeriods === null && preShockPeak !== null) {
-      afterShockCounter += 1;
-      if (portfolio >= preShockPeak) recoveryPeriods = afterShockCounter;
+    if (preShockPeak !== null && recoveryPeriods === null && portfolio >= preShockPeak) {
+      recoveryPeriods = period - shockPeriod;
     }
 
     series.push(portfolio);
