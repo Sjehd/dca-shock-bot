@@ -1,5 +1,7 @@
 // index.test.js - Unit tests for DCA Shock Bot
 
+process.env.NODE_ENV = "test";
+
 const assert = require("assert");
 const simModule = require("./src/sim/simulation");
 const parsingModule = require("./src/parsing/commands");

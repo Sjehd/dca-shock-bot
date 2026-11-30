@@ -3,8 +3,6 @@
 A Telegram bot that simulates Dollar Cost Averaging (DCA) investment strategies with market shock modeling.
 It is designed to be easy to self-host, easy to learn from, and easy to showcase as a practical Node.js project.
 
-_Last verified against code on 2026-03-27._
-
 ## Why I Built This
 
 I built DCA Shock Bot as a practical way to combine financial modeling with a Telegram-first user experience. I wanted a tool that makes it easy to explore long-term DCA behavior, then stress-test it with realistic crash and recovery scenarios instead of relying on smooth, idealized growth curves.
@@ -33,7 +31,7 @@ Use this quick flow to evaluate the project in under a minute:
 /compare voo qqq
 ```
 
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-green)
+![Node.js](https://img.shields.io/badge/Node.js-24_LTS-green)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 ![Telegram Bot](https://img.shields.io/badge/Telegram-Bot-blue)
 
@@ -59,7 +57,7 @@ If someone wants to learn by building and running a real bot on their own machin
 ## Features
 
 ### Core Simulation
-- **Weekly DCA contributions** with compound interest
+- **Weekly or monthly DCA contributions** with compound growth
 - **Customizable annual returns** (-100% to +200%)
 - **Optional management fees** (0-5% annually)
 - **Market shock simulation** at specific years
@@ -78,57 +76,43 @@ If someone wants to learn by building and running a real bot on their own machin
 - Preset scenarios (Base, Bull, Pain)
 - Share functionality to export commands
 
-## Quickstart (10 Minutes)
+## Quickstart
 
-### Prerequisites
-- Node.js 20 LTS
-- A Telegram Bot Token (get one from [@BotFather](https://t.me/BotFather))
+### Run the tests
 
-Check your Node version:
-
-```bash
-node -v
-```
-
-### 2) Create your bot token
-In Telegram:
-1. Open [@BotFather](https://t.me/BotFather)
-2. Run `/newbot`
-3. Follow prompts and copy your token
-
-### 3) Clone and install
+Install Node.js 24 LTS and npm. If you use nvm, run `nvm install` and `nvm use`
+after cloning.
 
 ```bash
-git clone <your-fork-or-this-repo-url>
+git clone https://github.com/WalterMustang/dca-shock-bot.git
 cd dca-shock-bot
-npm install
+npm ci
+npm test
 ```
 
-### 4) Set environment variable
+The test suite runs locally with a dummy token. See [Contributing](CONTRIBUTING.md)
+for a file map, starter changes, and the PR checklist.
+
+### Try the bot in Telegram
+
+Create a test bot with [@BotFather](https://t.me/BotFather) using `/newbot`.
+Set its token in the terminal where you will start the bot.
 
 Linux/macOS:
 ```bash
 export BOT_TOKEN="your-telegram-bot-token"
+npm start
 ```
 
 Windows (PowerShell):
 ```powershell
 $env:BOT_TOKEN="your-telegram-bot-token"
-```
-
-### 5) Start the bot
-
-```bash
 npm start
 ```
 
-### 6) Verify it works
-Open your bot in Telegram and send:
-- `/start`
-- `/help`
-- `/dca 100 10 8 shock -30 at 3`
-
-You should now receive a response with metrics and a chart.
+Open a direct chat with your test bot. Send `/ping` and look for `pong`, then
+try the [demo commands](#demo-flow). Keep the token in your local environment
+and run one polling process per token.
 
 ## Self-Hosting (No Paid Platform Required)
 
@@ -143,8 +127,8 @@ Use the Quickstart above and keep the process running.
 # Build
 docker build -t dca-shock-bot .
 
-# Run
-docker run -e BOT_TOKEN="your-token" --name dca-shock-bot dca-shock-bot
+# Run after setting BOT_TOKEN in your shell
+docker run --rm --env BOT_TOKEN --name dca-shock-bot dca-shock-bot
 ```
 
 ### Option C: Run 24/7 on a VPS
@@ -213,7 +197,7 @@ Then open Telegram and send:
 | `/bnd` | US Bonds | 4% | 0.03% | -10% |
 | `/btc` | Bitcoin | 20% | 0% | -50% |
 
-*Returns are based on long-term historical averages. Past performance does not guarantee future results.*
+*Preset returns are editable simulation assumptions.*
 
 ### Command Syntax
 
@@ -255,8 +239,8 @@ Then open Telegram and send:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `BOT_TOKEN` | Yes | Telegram Bot API token |
-| `NODE_ENV` | No | Set to `test` for running tests |
+| `BOT_TOKEN` | To run the bot | Telegram Bot API token |
+| `NODE_ENV` | No | The test runner sets it to `test` automatically |
 
 ### Parameter Limits
 
@@ -293,28 +277,27 @@ npm test
 dca-shock-bot/
 ├── index.js          # Main bot logic
 ├── index.test.js     # Unit tests
+├── src/              # Simulation, command parsing, and formatting
 ├── package.json      # Dependencies and scripts
 ├── package-lock.json # Lock file
 ├── Dockerfile        # Container configuration
 ├── .nvmrc            # Node version
-└── README.md         # Documentation
+└── CONTRIBUTING.md   # Contributor setup and first PR
 ```
 
 ## Tech Stack
 
-- **Runtime**: Node.js 20 LTS
+- **Runtime**: Node.js 24 LTS
 - **Framework**: [Telegraf](https://telegraf.js.org/) v4.16
 - **Charts**: [QuickChart.io](https://quickchart.io)
 - **Deployment**: Local machine / Docker / VPS
 
 ## Known Limitations (Current)
 
-- Some in-bot help text still mentions BTC as 50% average return; code presets use 20%.
-- Mix adjustment button handlers currently duplicate blending/render logic and should be refactored.
+- Saved scenarios live in the bot process and reset when it restarts.
+- Chart rendering uses QuickChart. The simulation runs locally in the bot, and chart labels and plotted values are sent to QuickChart for rendering.
 
-## Roadmap (Forward-Looking)
+## Maintenance
 
-- Database-backed persistence for user preferences/history
-- Additional ETF presets and non-BTC crypto assets
-- Multi-language support
-- Premium/reporting and engagement features
+The current focus is accurate simulations, a reliable Telegram experience,
+and small contributions. [See how to contribute](CONTRIBUTING.md).

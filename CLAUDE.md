@@ -13,7 +13,7 @@
 
 **DCA Shock Bot** is a Telegram bot that simulates Dollar Cost Averaging (DCA) investment strategies, including market crash ("shock") scenarios, ETF comparisons, and portfolio mixing.
 
-- **Runtime**: Node.js 20.x (see `.nvmrc`)
+- **Runtime**: Node.js 24.x (see `.nvmrc`)
 - **Framework**: Telegraf 4.x (Telegram bot framework)
 - **Dependencies**: `telegraf` only — no database, no external data feeds
 - **State**: In-memory only (`Map<userId, object>`) — all state is ephemeral per session
@@ -28,9 +28,10 @@
 dca-shock-bot/
 ├── index.js                  # Entire bot: constants, engine, commands, actions
 ├── index.test.js             # Unit tests for exported pure functions
-├── package.json              # telegraf dependency, node 20.x engine
-├── Dockerfile                # node:20-alpine, npm install --omit=dev
-├── .nvmrc                    # Node version: 20
+├── src/                      # Simulation, parsing, and formatting modules
+├── package.json              # telegraf dependency, Node.js 24.x engine
+├── Dockerfile                # node:24-alpine, npm ci --omit=dev
+├── .nvmrc                    # Node version: 24
 ├── README.md                 # User-facing documentation
 ├── LICENSE                   # MIT
 ├── PRD.md                    # Product requirements document
@@ -42,7 +43,7 @@ dca-shock-bot/
 └── lessons.md                # Past failures and hard-won learnings
 ```
 
-Only `index.js` and `index.test.js` contain code. **Do not create new source files.**
+Use the existing modules for simulation, parsing, and formatting.
 
 ---
 
@@ -226,13 +227,13 @@ userState.set(userId, { ...cur, newValue: x });
 ### Run Tests
 ```bash
 npm test
-# Runs: NODE_ENV=test node index.test.js
+# The test runner sets NODE_ENV=test before loading the bot.
 ```
 
 ### Exported Functions (testable)
 `PRESETS`, `DEFAULTS`, `LIMITS`, `toNum`, `clamp`, `escHtml`, `getOwn`, `weeklyRateFromAnnual`, `weeklyFeeFactorFromAnnual`, `clampParams`, `simulateDCA`, `parseDcaCommand`, `parseCompareCommand`, `normalizeMixAllocations`, `computeGoal`, `simCallbackData`, `isFlooding`, `cleanupStaleSessions`, `formatMoney`
 
-### Test Coverage (60 tests in index.test.js)
+### Test Coverage in index.test.js
 - Utility functions: `toNum`, `clamp`, `escHtml`, `formatMoney`
 - Financial math: `weeklyRateFromAnnual`, `weeklyFeeFactorFromAnnual`
 - Parameter validation: `clampParams` (defaults, limits, shock, edge cases)
