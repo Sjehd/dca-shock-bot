@@ -231,7 +231,7 @@ npm test
 ```
 
 ### Exported Functions (testable)
-`PRESETS`, `DEFAULTS`, `LIMITS`, `toNum`, `clamp`, `escHtml`, `getOwn`, `weeklyRateFromAnnual`, `weeklyFeeFactorFromAnnual`, `clampParams`, `simulateDCA`, `parseDcaCommand`, `parseCompareCommand`, `normalizeMixAllocations`, `computeGoal`, `simCallbackData`, `isFlooding`, `cleanupStaleSessions`, `formatMoney`
+`PRESETS`, `DEFAULTS`, `LIMITS`, `toNum`, `clamp`, `escHtml`, `getOwn`, `weeklyRateFromAnnual`, `weeklyFeeFactorFromAnnual`, `clampParams`, `simulateDCA`, `parseDcaCommand`, `parseCompareCommand`, `normalizeMixAllocations`, `computeGoal`, `simCallbackData`, `isFlooding`, `cleanupStaleSessions`, `formatMoney`, `resolveBotToken`, `redactSecrets`, `rememberCardOwner`, `callbackDecision`, `trackOwnedReplies`, `quickChartUrl`, `quickCompareChartUrl`
 
 ### Test Coverage in index.test.js
 - Utility functions: `toNum`, `clamp`, `escHtml`, `formatMoney`

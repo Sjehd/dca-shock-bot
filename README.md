@@ -112,7 +112,9 @@ npm start
 
 Open a direct chat with your test bot. Send `/ping` and look for `pong`, then
 try the [demo commands](#demo-flow). Keep the token in your local environment
-and run one polling process per token.
+and run one polling process per token. Do not commit a `.env` file, and do not
+put the token on a command line or in a log. If a token is exposed, revoke it
+in BotFather and start again with a new one.
 
 ## Self-Hosting (No Paid Platform Required)
 
@@ -231,7 +233,7 @@ Then open Telegram and send:
 
 - **401 Unauthorized**: Your `BOT_TOKEN` is invalid or has extra spaces/quotes.
 - **Bot does not reply**: Check the process is still running and no startup errors were logged.
-- **No response in group chats**: Review BotFather privacy mode and bot permissions.
+- **No response in group chats**: Review BotFather privacy mode and bot permissions. Buttons on a result work for the person who opened that result.
 
 ## Configuration
 
@@ -239,7 +241,7 @@ Then open Telegram and send:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `BOT_TOKEN` | To run the bot | Telegram Bot API token |
+| `BOT_TOKEN` | To run the bot | Telegram Bot API token. Environment only. |
 | `NODE_ENV` | No | The test runner sets it to `test` automatically |
 
 ### Parameter Limits
@@ -251,6 +253,7 @@ Then open Telegram and send:
 | Annual Return | -100% | 200% | 7% |
 | Annual Fee | 0% | 5% | 0% |
 | Shock | -95% | 0% | -30% |
+| Inflation | 0% | 20% | 3% |
 
 ## How It Works
 
