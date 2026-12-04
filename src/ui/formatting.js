@@ -131,6 +131,7 @@ function buildCaption(sim, deps) {
   const line2 = escHtml(meta.join(" | "));
 
   const roi = sim.contributed > 0 ? ((sim.gains / sim.contributed) * 100).toFixed(1) : "0.0";
+  const inflationPct = Number.isFinite(p.inflationPct) ? p.inflationPct : 3;
 
   const stats = [
     `💰 Contributed: ${formatMoney(sim.contributed, curr)}`,
@@ -140,7 +141,7 @@ function buildCaption(sim, deps) {
   ];
 
   if (sim.inflationAdjusted) {
-    stats.push(`💵 After ${p.inflationPct || 3}% inflation: ${formatMoney(sim.inflationAdjusted, curr)}`);
+    stats.push(`💵 After ${inflationPct}% inflation: ${formatMoney(sim.inflationAdjusted, curr)}`);
   }
 
   if (p.shockPct !== null && p.shockYear !== null) {

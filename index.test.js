@@ -31,12 +31,19 @@ const {
   computeGoal,
   sendGoal,
   simCallbackData,
-  normalizeMixAllocations
+  normalizeMixAllocations,
+  resolveBotToken,
+  redactSecrets,
+  rememberCardOwner,
+  callbackDecision,
+  trackOwnedReplies,
+  quickChartUrl,
+  quickCompareChartUrl
 } = require("./index.js");
 
 const weeklyRateFromAnnual = simModule.weeklyRateFromAnnual;
 const weeklyFeeFactorFromAnnual = simModule.weeklyFeeFactorFromAnnual;
-const clampParams = (p) => simModule.clampParams(p, { DEFAULTS, LIMITS, toNum, clamp });
+const clampParams = (p) => simModule.clampParams(p, { DEFAULTS, LIMITS, toNum, clamp, CURRENCIES });
 const simulateDCA = (params) => simModule.simulateDCA(params, { clampParams, weeklyRateFromAnnual, weeklyFeeFactorFromAnnual });
 const parseDcaCommand = (text) => parsingModule.parseDcaCommand(text, { DEFAULTS, toNum, clampParams });
 const parseCompareCommand = (text) => parsingModule.parseCompareCommand(text, { DEFAULTS, toNum, clampParams });
@@ -883,6 +890,134 @@ test("cleanupStaleSessions removes orphaned state with no activity record", () =
   userState.set(uid, clampParams({}));
   cleanupStaleSessions(Date.now());
   assert.strictEqual(userState.has(uid), false);
+});
+
+test("clampParams keeps known settings inside their limits", () => {
+  const payload = JSON.parse('{"__proto__":{"polluted":true},"weeklyAmount":40,"inflationPct":100,"frequency":"YEARLY","currency":"constructor","bonus":1}');
+  const result = clampParams(payload);
+
+  assert.strictEqual(result.weeklyAmount, 40);
+  assert.strictEqual(result.inflationPct, LIMITS.inflationPct.max);
+  assert.strictEqual(result.frequency, "weekly");
+  assert.strictEqual(result.currency, "usd");
+  assert.strictEqual(result.bonus, undefined);
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(result, "__proto__"), false);
+  assert.strictEqual(Object.prototype.polluted, undefined);
+
+  const selected = clampParams({ frequency: "Monthly", currency: "EUR", inflationPct: 0 });
+  assert.strictEqual(selected.frequency, "monthly");
+  assert.strictEqual(selected.currency, "eur");
+  assert.strictEqual(selected.inflationPct, 0);
+});
+
+test("simulateDCA honors a zero inflation rate and clamps an excessive one", () => {
+  const zero = simulateDCA({ weeklyAmount: 100, years: 1, annualReturnPct: 0, inflationPct: 0 });
+  assert.strictEqual(zero.params.inflationPct, 0);
+  assert.strictEqual(zero.inflationAdjusted, zero.finalValue);
+
+  const capped = simulateDCA({ weeklyAmount: 100, years: 1, annualReturnPct: 0, inflationPct: 100 });
+  assert.strictEqual(capped.params.inflationPct, LIMITS.inflationPct.max);
+  const caption = formattingModule.buildCaption(zero, { escHtml, formatMoney });
+  assert(caption.includes("After 0% inflation"));
+});
+
+test("resolveBotToken ignores the environment during tests and rejects a bad token", () => {
+  const secret = "123456" + ":" + "abcdefghij" + "klmnopqrst";
+  const fromTestMode = resolveBotToken({ BOT_TOKEN: secret }, true);
+  if (fromTestMode !== "test-token") throw new Error("test mode loaded an env token");
+
+  const trimmed = resolveBotToken({ BOT_TOKEN: "  " + secret + "\n" }, false);
+  if (trimmed !== secret) throw new Error("valid token was not accepted");
+
+  let threw = false;
+  try {
+    resolveBotToken({ BOT_TOKEN: "not-a-token" }, false);
+  } catch (err) {
+    threw = true;
+    if (String(err.message).includes("not-a-token")) throw new Error("error included the supplied token");
+    if (!/invalid/i.test(err.message)) throw new Error("unexpected token error");
+  }
+  if (!threw) throw new Error("invalid token was accepted");
+});
+
+test("redactSecrets removes a bot token from log text", () => {
+  const secret = "123456" + ":" + "abcdefghij" + "klmnopqrst";
+  const text = "request to https://api.telegram.org/bot" + secret + "/getMe failed " + secret;
+  const logged = redactSecrets(text, []);
+  if (logged.includes(secret)) throw new Error("token remained in log text");
+  if (!logged.includes("[REDACTED]")) throw new Error("expected redaction marker");
+
+  const ordinary = redactSecrets("Error: 400 Bad Request: message is not modified", []);
+  assert.strictEqual(ordinary, "Error: 400 Bad Request: message is not modified");
+});
+
+test("group card buttons only work for the person who opened the card", () => {
+  const chatId = -501;
+  const messageId = 42;
+  const owner = 9001;
+  const other = 9002;
+  const now = 8_000_000;
+
+  rememberCardOwner(chatId, messageId, owner, now);
+  assert.strictEqual(callbackDecision("private", chatId, messageId, other, now), "ok");
+  assert.strictEqual(callbackDecision("group", chatId, messageId, owner, now), "ok");
+  assert.strictEqual(callbackDecision("supergroup", chatId, messageId, other, now), "forbidden");
+  assert.strictEqual(callbackDecision("group", chatId, 99, owner, now), "expired");
+
+  rememberCardOwner(chatId, messageId, owner, now);
+  assert.strictEqual(callbackDecision("group", chatId, messageId, other, now + RATE_LIMIT.maxAge - 1), "forbidden");
+  cleanupStaleSessions(now + RATE_LIMIT.maxAge + 1);
+  assert.strictEqual(callbackDecision("group", chatId, messageId, owner, now + RATE_LIMIT.maxAge + 1), "expired");
+
+  rememberCardOwner(chatId, 77, owner, now);
+  assert.strictEqual(callbackDecision("group", chatId, 77, owner, now + RATE_LIMIT.maxAge - 1), "ok");
+  cleanupStaleSessions(now + RATE_LIMIT.maxAge + 1);
+  assert.strictEqual(callbackDecision("group", chatId, 77, owner, now + RATE_LIMIT.maxAge + 1), "ok");
+  cleanupStaleSessions(now + (RATE_LIMIT.maxAge * 3));
+});
+
+test("group replies record the opener only when the message has buttons", () => {
+  const chatId = -777;
+  const userId = 42;
+  const groupCtx = {
+    from: { id: userId },
+    chat: { id: chatId, type: "group" },
+    reply(text, extra) {
+      return { message_id: extra && extra.reply_markup ? 9 : 10 };
+    }
+  };
+  trackOwnedReplies(groupCtx);
+  groupCtx.reply("result", { reply_markup: { inline_keyboard: [] } });
+  groupCtx.reply("plain text");
+  assert.strictEqual(callbackDecision("group", chatId, 9, userId, Date.now()), "ok");
+  assert.strictEqual(callbackDecision("group", chatId, 9, 43, Date.now()), "forbidden");
+  assert.strictEqual(callbackDecision("group", chatId, 10, userId, Date.now()), "expired");
+
+  const privateCtx = {
+    from: { id: 1 },
+    chat: { id: 2, type: "private" },
+    reply() {
+      return { message_id: 3 };
+    }
+  };
+  trackOwnedReplies(privateCtx);
+  privateCtx.reply("hi", { reply_markup: { inline_keyboard: [] } });
+  assert.strictEqual(callbackDecision("group", 2, 3, 1, Date.now()), "expired");
+  cleanupStaleSessions(Date.now() + RATE_LIMIT.maxAge + 1);
+});
+
+test("chart urls stay on quickchart.io", () => {
+  const urls = [
+    quickChartUrl([10, 20, 30]),
+    quickCompareChartUrl([1], [2], "https://evil.example/chart", "B <script>")
+  ];
+  for (const url of urls) {
+    const parsed = new URL(url);
+    assert.strictEqual(parsed.protocol, "https:");
+    assert.strictEqual(parsed.hostname, "quickchart.io");
+    assert.strictEqual(parsed.pathname, "/chart");
+    assert(!url.includes("evil.example/chart?"));
+  }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
