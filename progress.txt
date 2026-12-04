@@ -1,7 +1,7 @@
 # Progress Log
 # Update this file after each session to maintain context
 
-## Last Updated: 2026-11-08
+## Last Updated: 2026-12-04
 
 ## Current Status: FEATURE COMPLETE
 
@@ -63,6 +63,16 @@
 - Dockerfile: npm ci, non-root user, node as PID 1; .dockerignore excludes .git/.env*/tests
 - 60 passing tests (13 new security regression tests)
 
+### Session 10 - Security hardening (2026-12-04)
+- npm audit: no vulnerabilities. No dependency bumps.
+- No exchange, wallet, or order code in this repo. No secrets in git history.
+- Group cards now ignore button presses from anyone except the opener.
+- clampParams keeps only known fields and enforces inflation, frequency, and currency.
+- Log text is redacted. Tests use a dummy token even when BOT_TOKEN is set. Malformed tokens are refused.
+- Chart URLs are limited to https://quickchart.io/chart.
+- GitHub Actions pinned to commit SHAs. Checkout does not persist credentials. `.gitignore` covers `.env.*`.
+- 72 passing tests.
+
 ---
 
 ## What's Working
@@ -71,11 +81,10 @@
 - Chart generation
 - Twitter share
 - All buttons and navigation
-- 60 passing tests
+- 72 passing tests
 
 ## Known Issues
 - Some duplicate code in mix adjustment handlers
-- In group chats any member can press buttons on another user's card (edits/deletes that card); no per-card owner check
 - /dca and presets reset frequency to weekly (currency is preserved)
 
 ## Next Session Should
@@ -86,13 +95,16 @@
 5. Run tests: npm test
 
 ## Branch
-- Working on: claude/review-dca-telegram-bot-YaZUX
+- Working on: cursor/security-hardening-6767
 - Ready for PR to main
 
 ## Files Modified Recently
-- index.js (main bot logic)
-- index.test.js (unit tests)
-- README.md (documentation)
+- index.js (token handling, group button ownership, chart host check)
+- index.test.js (security regressions)
+- src/sim/simulation.js (parameter allowlist)
+- src/ui/formatting.js (zero inflation label)
+- .github/workflows/test.yml (pinned actions)
+- .gitignore, README.md, lessons.md
 
 ## Contributor handoff (2026-11-30)
 

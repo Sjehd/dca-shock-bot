@@ -8,9 +8,29 @@ const formattingModule = require("./src/ui/formatting");
 // Export core functions for testing (when required as module)
 const isTestMode = process.env.NODE_ENV === "test";
 
-// Initialize bot (skip token validation in test mode)
-const token = process.env.BOT_TOKEN || (isTestMode ? "test-token" : null);
-if (!token) throw new Error("Missing BOT_TOKEN env var");
+// Telegram bot tokens look like "123456789:AA...". Anything else is refused
+// before it can be sent to Telegram or written to a log.
+const BOT_TOKEN_PATTERN = /^\d{6,}:[A-Za-z0-9_-]{20,}$/;
+
+/**
+ * Resolve the bot token. Tests always use a dummy value, even if a real
+ * BOT_TOKEN is present in the environment. The thrown error never includes
+ * the supplied value.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {boolean} testMode
+ * @returns {string}
+ */
+function resolveBotToken(env, testMode) {
+  if (testMode) return "test-token";
+  const raw = env && env.BOT_TOKEN;
+  const token = typeof raw === "string" ? raw.trim() : "";
+  if (!BOT_TOKEN_PATTERN.test(token)) {
+    throw new Error("Missing or invalid BOT_TOKEN env var");
+  }
+  return token;
+}
+
+const token = resolveBotToken(process.env, isTestMode);
 
 const bot = new Telegraf(token);
 
@@ -197,20 +217,125 @@ function cleanupStaleSessions(now = Date.now()) {
     if (now - entry.lastSeen > RATE_LIMIT.maxAge) floodState.delete(userId);
   }
 
+  for (const [key, entry] of cardOwners.entries()) {
+    if (now - entry.lastSeen > RATE_LIMIT.maxAge) cardOwners.delete(key);
+  }
+
   if (cleaned > 0) {
     console.log(`Cleaned up ${cleaned} stale session(s)`);
   }
   return cleaned;
 }
 
+/** @type {Map<string, {userId:number, lastSeen:number}>} Group card opener, keyed by chatId:messageId */
+const cardOwners = new Map();
+
+function cardKey(chatId, messageId) {
+  return `${chatId}:${messageId}`;
+}
+
+/**
+ * Remember who caused a group message with buttons to be sent.
+ * @param {number} chatId
+ * @param {number} messageId
+ * @param {number} userId
+ * @param {number} now
+ */
+function rememberCardOwner(chatId, messageId, userId, now = Date.now()) {
+  if (chatId == null || messageId == null || userId == null) return;
+  cardOwners.set(cardKey(chatId, messageId), { userId, lastSeen: now });
+}
+
+/**
+ * Decide whether a callback may run.
+ * Private chats have a single person, so they are allowed.
+ * Group, supergroup, and channel buttons work only for the opener, and only
+ * while that card is still inside the session lifetime.
+ * @returns {"ok"|"forbidden"|"expired"}
+ */
+function callbackDecision(chatType, chatId, messageId, userId, now = Date.now()) {
+  if (chatType === "private") return "ok";
+  if (!userId || chatId == null || messageId == null) return "forbidden";
+
+  const key = cardKey(chatId, messageId);
+  const entry = cardOwners.get(key);
+  if (!entry || now - entry.lastSeen > RATE_LIMIT.maxAge) {
+    if (entry) cardOwners.delete(key);
+    return "expired";
+  }
+  if (entry.userId !== userId) return "forbidden";
+  entry.lastSeen = now;
+  return "ok";
+}
+
+function replyHasKeyboard(args) {
+  const extra = args[args.length - 1];
+  return Boolean(extra && typeof extra === "object" && extra.reply_markup);
+}
+
+function rememberReplyOwner(chatId, userId, args, result) {
+  const messageId = result && result.message_id;
+  if (replyHasKeyboard(args) && messageId != null) {
+    rememberCardOwner(chatId, messageId, userId);
+  }
+  return result;
+}
+
+/**
+ * In group chats, record the opener of any new message that carries buttons.
+ * Edits keep the same message id, so the original opener stays in charge.
+ * @param {object} ctx
+ */
+function trackOwnedReplies(ctx) {
+  const userId = ctx.from?.id;
+  const chatId = ctx.chat?.id;
+  const chatType = ctx.chat?.type;
+  if (!userId || chatId == null || !chatType || chatType === "private") return;
+
+  for (const method of ["reply", "replyWithPhoto"]) {
+    const original = ctx[method];
+    if (typeof original !== "function" || original.__cardTracked) continue;
+    const wrapped = function trackedReply(...args) {
+      const result = original.apply(ctx, args);
+      if (result && typeof result.then === "function") {
+        return result.then((message) => rememberReplyOwner(chatId, userId, args, message));
+      }
+      return rememberReplyOwner(chatId, userId, args, result);
+    };
+    wrapped.__cardTracked = true;
+    ctx[method] = wrapped;
+  }
+}
+
 // Run cleanup periodically (unref so the timer never keeps the process alive on its own)
 const cleanupTimer = setInterval(cleanupStaleSessions, RATE_LIMIT.cleanupInterval);
 if (typeof cleanupTimer.unref === "function") cleanupTimer.unref();
 
-// Drop updates from users who exceed the flood limit before any handler runs.
+const CALLBACK_DENIAL = {
+  forbidden: "Only the person who opened this can use these buttons.",
+  expired: "This button expired. Run the command again."
+};
+
+// Drop floods before any handler. In group chats, ignore button presses from
+// anyone except the person who opened that card.
 bot.use(async (ctx, next) => {
   const userId = ctx.from?.id;
   if (userId && isFlooding(userId)) return;
+
+  if (ctx.updateType === "callback_query" && ctx.chat?.type !== "private") {
+    const decision = callbackDecision(
+      ctx.chat?.type,
+      ctx.chat?.id,
+      ctx.callbackQuery?.message?.message_id,
+      userId
+    );
+    if (decision !== "ok") {
+      try { await ctx.answerCbQuery(CALLBACK_DENIAL[decision] || CALLBACK_DENIAL.expired); } catch {}
+      return;
+    }
+  }
+
+  trackOwnedReplies(ctx);
   return next();
 });
 
@@ -264,14 +389,42 @@ function getOwn(table, key) {
 }
 
 /**
- * Log an error without dumping the full request payload (which can contain
- * user names and message text) into the logs.
+ * Remove Telegram bot tokens from text before it is written to a log.
+ * Telegraf already masks the usual fetch URL; this covers a second copy and
+ * any error that includes the raw token outside that URL shape.
+ * @param {any} value
+ * @param {Array<string|undefined>} [secrets]
+ * @returns {string}
+ */
+function redactSecrets(value, secrets) {
+  let out = String(value ?? "");
+  const list = Array.isArray(secrets) ? secrets : [process.env.BOT_TOKEN];
+  for (const secret of list) {
+    if (typeof secret !== "string" || secret.length < 8) continue;
+    out = out.split(secret).join("[REDACTED]");
+  }
+  return out.replace(/\d{6,}:[A-Za-z0-9_-]{20,}/g, "[REDACTED]");
+}
+
+function errorText(err) {
+  if (err == null) return "";
+  if (typeof err === "string") return err;
+  const parts = [];
+  if (err.description) parts.push(String(err.description));
+  if (err.message) parts.push(String(err.message));
+  if (err.cause && err.cause !== err) {
+    parts.push(String(err.cause.message || err.cause));
+  }
+  return parts.filter(Boolean).join(" ") || String(err);
+}
+
+/**
+ * Log an error without dumping the request payload or a bot token.
  * @param {string} label - Log label
  * @param {any} err - Error object
  */
 function logError(label, err) {
-  const detail = (err && (err.description || err.message)) || String(err);
-  console.error(label, detail);
+  console.error(label, redactSecrets(errorText(err)));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -302,7 +455,7 @@ function weeklyFeeFactorFromAnnual(feePct) {
  * @returns {object} Validated and clamped parameters
  */
 function clampParams(p) {
-  return simulationModule.clampParams(p, { DEFAULTS, LIMITS, toNum, clamp });
+  return simulationModule.clampParams(p, { DEFAULTS, LIMITS, toNum, clamp, CURRENCIES });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -512,7 +665,7 @@ function quickChartUrl(series) {
   };
 
   const encoded = encodeURIComponent(JSON.stringify(cfg));
-  return `https://quickchart.io/chart?c=${encoded}&w=600&h=400&bkg=white`;
+  return finalizeChartUrl(`https://quickchart.io/chart?c=${encoded}&w=600&h=400&bkg=white`);
 }
 
 /**
@@ -574,7 +727,20 @@ function quickCompareChartUrl(leftSeries, rightSeries, leftLabel, rightLabel) {
   };
 
   const encoded = encodeURIComponent(JSON.stringify(cfg));
-  return `https://quickchart.io/chart?c=${encoded}&w=700&h=420&bkg=white`;
+  return finalizeChartUrl(`https://quickchart.io/chart?c=${encoded}&w=700&h=420&bkg=white`);
+}
+
+/**
+ * Telegram downloads chart URLs itself, so the host has to stay QuickChart.
+ * @param {string} url
+ * @returns {string}
+ */
+function finalizeChartUrl(url) {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.hostname !== "quickchart.io" || parsed.pathname !== "/chart") {
+    throw new Error("Refusing to publish a chart URL outside quickchart.io");
+  }
+  return url;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1636,9 +1802,13 @@ async function start() {
   console.log(`Cleanup interval: ${RATE_LIMIT.cleanupInterval / 1000}s | Session max age: ${RATE_LIMIT.maxAge / 1000}s`);
 }
 
-// Only start bot when running directly (not when imported for testing)
+// Only start bot when running directly (not when imported for testing).
+// Catch the rejection so a failed launch cannot dump the error object.
 if (!isTestMode) {
-  start();
+  start().catch((err) => {
+    logError("STARTUP FAILED:", err);
+    process.exit(1);
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1669,6 +1839,13 @@ module.exports = {
   userState,
   lastCall,
   floodState,
+  resolveBotToken,
+  redactSecrets,
+  rememberCardOwner,
+  callbackDecision,
+  trackOwnedReplies,
+  quickChartUrl,
+  quickCompareChartUrl,
 
   // Goal calculator
   computeGoal,
