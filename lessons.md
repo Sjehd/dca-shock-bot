@@ -150,6 +150,14 @@ assert.strictEqual(formatMoney(1234, "eur"), "€1,234");
 **Cause**: cleanup iterated `lastCall`, which is only set by handlers that call `isRateLimited`
 **Fix**: flood-guard middleware records `lastSeen` for every update; cleanup iterates `userState`
 
+### Problem: anyone in a group could press another person's buttons
+**Cause**: callback handlers trusted `ctx.from` and then edited or deleted the shared card
+**Fix**: remember the opener of each group message that has buttons, and ignore presses from everyone else
+
+### Problem: a fetch failure can put the bot token in a log line
+**Cause**: `node-fetch` includes the request URL in the error, and that URL contains the token. Telegraf masks the usual case, but only the first match.
+**Fix**: `redactSecrets` before logging, refuse a malformed `BOT_TOKEN` without echoing it, and catch startup failures
+
 ---
 
 ## General Lessons
