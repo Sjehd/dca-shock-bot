@@ -11,22 +11,54 @@ function weeklyFeeFactorFromAnnual(feePct) {
   return Math.pow(1 - f, 1 / 52);
 }
 
+function ownOr(src, key, fallback) {
+  return Object.prototype.hasOwnProperty.call(src, key) ? src[key] : fallback;
+}
+
+function allowedCurrency(code, currencies) {
+  if (typeof code !== "string") return false;
+  const key = code.toLowerCase();
+  if (currencies && typeof currencies === "object") {
+    return Object.prototype.hasOwnProperty.call(currencies, key);
+  }
+  return key === "usd" || key === "eur" || key === "chf";
+}
+
+/**
+ * Copy only known simulation fields. User-controlled objects must not be able
+ * to smuggle extra keys (including "__proto__") into state or the result.
+ */
 function clampParams(p, deps) {
   const { DEFAULTS, LIMITS, toNum, clamp } = deps;
-  const out = { ...DEFAULTS, ...p };
+  const src = p && typeof p === "object" ? p : {};
+  const out = { ...DEFAULTS };
 
-  out.weeklyAmount = clamp(toNum(out.weeklyAmount, DEFAULTS.weeklyAmount), LIMITS.weeklyAmount.min, LIMITS.weeklyAmount.max);
-  out.years = clamp(toNum(out.years, DEFAULTS.years), LIMITS.years.min, LIMITS.years.max);
-  out.annualReturnPct = clamp(toNum(out.annualReturnPct, DEFAULTS.annualReturnPct), LIMITS.annualReturnPct.min, LIMITS.annualReturnPct.max);
-  out.annualFeePct = clamp(toNum(out.annualFeePct, DEFAULTS.annualFeePct), LIMITS.annualFeePct.min, LIMITS.annualFeePct.max);
+  out.weeklyAmount = clamp(toNum(ownOr(src, "weeklyAmount", DEFAULTS.weeklyAmount), DEFAULTS.weeklyAmount), LIMITS.weeklyAmount.min, LIMITS.weeklyAmount.max);
+  out.years = clamp(toNum(ownOr(src, "years", DEFAULTS.years), DEFAULTS.years), LIMITS.years.min, LIMITS.years.max);
+  out.annualReturnPct = clamp(toNum(ownOr(src, "annualReturnPct", DEFAULTS.annualReturnPct), DEFAULTS.annualReturnPct), LIMITS.annualReturnPct.min, LIMITS.annualReturnPct.max);
+  out.annualFeePct = clamp(toNum(ownOr(src, "annualFeePct", DEFAULTS.annualFeePct), DEFAULTS.annualFeePct), LIMITS.annualFeePct.min, LIMITS.annualFeePct.max);
+  const rawInflation = ownOr(src, "inflationPct", DEFAULTS.inflationPct);
+  const inflationInput = rawInflation == null ? DEFAULTS.inflationPct : rawInflation;
+  out.inflationPct = clamp(toNum(inflationInput, DEFAULTS.inflationPct), LIMITS.inflationPct.min, LIMITS.inflationPct.max);
 
-  const shockOn = out.shockPct !== null && out.shockYear !== null;
+  const rawFrequency = ownOr(src, "frequency", DEFAULTS.frequency);
+  const frequency = typeof rawFrequency === "string" ? rawFrequency.toLowerCase() : "";
+  out.frequency = frequency === "weekly" || frequency === "monthly" ? frequency : DEFAULTS.frequency;
+
+  const rawCurrency = ownOr(src, "currency", DEFAULTS.currency);
+  out.currency = allowedCurrency(rawCurrency, deps.CURRENCIES)
+    ? String(rawCurrency).toLowerCase()
+    : DEFAULTS.currency;
+
+  const shockPct = ownOr(src, "shockPct", null);
+  const shockYear = ownOr(src, "shockYear", null);
+  const shockOn = shockPct !== null && shockYear !== null;
   if (!shockOn) {
     out.shockPct = null;
     out.shockYear = null;
   } else {
-    out.shockPct = clamp(toNum(out.shockPct, -30), LIMITS.shockPct.min, LIMITS.shockPct.max);
-    out.shockYear = clamp(toNum(out.shockYear, 3), 0, out.years);
+    out.shockPct = clamp(toNum(shockPct, -30), LIMITS.shockPct.min, LIMITS.shockPct.max);
+    out.shockYear = clamp(toNum(shockYear, 3), 0, out.years);
   }
 
   return out;
@@ -100,7 +132,8 @@ function simulateDCA(params, deps) {
     milestones[p.years] = portfolio;
   }
 
-  const inflationFactor = Math.pow(1 + (p.inflationPct || 3) / 100, p.years);
+  const inflationPct = Number.isFinite(p.inflationPct) ? p.inflationPct : 3;
+  const inflationFactor = Math.pow(1 + inflationPct / 100, p.years);
   const inflationAdjusted = portfolio / inflationFactor;
 
   const recoveryWeeks = recoveryPeriods !== null
