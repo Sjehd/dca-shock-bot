@@ -1,11 +1,10 @@
 # Claude Agent Rules
 
-## Before Starting Any Work
+## Before Starting Work
 
-1. **Read progress.txt** - Know what was done in previous sessions
-2. **Read lessons.md** - Avoid repeating past mistakes
-3. **Run tests** - `npm test` to verify everything works
-4. **Check git status** - See if there are uncommitted changes
+- **Check git status** for uncommitted changes.
+- **Read `progress.txt`** when you need to know what earlier sessions did, and **`lessons.md`** before touching an area with known pitfalls.
+- Tests run before each commit (see "Before Committing"). Run `npm test` first only if you need a baseline for a code change.
 
 ---
 
