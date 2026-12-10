@@ -145,7 +145,9 @@ function buildCaption(sim, deps) {
   }
 
   if (p.shockPct !== null && p.shockYear !== null) {
-    const rec = sim.recoveryWeeks === null ? "not reached" : `${sim.recoveryWeeks} weeks`;
+    const rec = sim.recoveryWeeks === null
+      ? "not reached"
+      : `${p.frequency === "monthly" ? "about " : ""}${sim.recoveryWeeks} weeks`;
     stats.push(`🔄 Recovery: ${rec}`);
   }
 
