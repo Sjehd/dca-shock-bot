@@ -58,7 +58,10 @@ function parseCompareCommand(text, deps) {
   const raw = String(text || "").trim();
   const parts = raw.split(/\s+/);
 
-  if (parts.length >= 3 && !parts.includes("vs")) {
+  // "vs" in any case (vs, VS, Vs) separates two scenarios.
+  const vsIndex = parts.findIndex((p) => p.toLowerCase() === "vs");
+
+  if (parts.length >= 3 && vsIndex === -1) {
     return {
       kind: "etf",
       etf1: String(parts[1] || "voo").toLowerCase(),
@@ -66,7 +69,6 @@ function parseCompareCommand(text, deps) {
     };
   }
 
-  const vsIndex = parts.findIndex((p) => p.toLowerCase() === "vs");
   if (vsIndex <= 1 || vsIndex >= parts.length - 1) {
     return { kind: "invalid" };
   }

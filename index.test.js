@@ -500,6 +500,20 @@ test("parseCompareCommand parses scenario compare", () => {
   assert.strictEqual(result.right.annualReturnPct, 12);
 });
 
+test("parseCompareCommand treats vs in any case as a scenario compare", () => {
+  const expected = parseCompareCommand("/compare 100 10 8 vs 100 10 12");
+  for (const separator of ["VS", "Vs", "vS"]) {
+    const result = parseCompareCommand(`/compare 100 10 8 ${separator} 100 10 12`);
+    assert.deepStrictEqual(result, expected, separator);
+  }
+  assert.strictEqual(expected.kind, "scenario");
+});
+
+test("parseCompareCommand still parses ETF compare without vs", () => {
+  assert.deepStrictEqual(parseCompareCommand("/compare VOO qqq"), { kind: "etf", etf1: "voo", etf2: "qqq" });
+  assert.strictEqual(parseCompareCommand("/compare 100 10 VS").kind, "invalid");
+});
+
 test("sendCompare reports the selected amount and cadence, preserving zero contributions", () => {
   const userId = 987654321;
   const messages = [];
