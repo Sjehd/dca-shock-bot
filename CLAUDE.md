@@ -26,9 +26,12 @@
 
 ```
 dca-shock-bot/
-├── index.js                  # Entire bot: constants, engine, commands, actions
+├── index.js                  # Bot entry: constants, state, commands, actions; re-exports src/ helpers
 ├── index.test.js             # Unit tests for exported pure functions
-├── src/                      # Simulation, parsing, and formatting modules
+├── src/
+│   ├── sim/simulation.js     # weeklyRateFromAnnual, weeklyFeeFactorFromAnnual, clampParams, simulateDCA
+│   ├── parsing/commands.js   # parseDcaCommand, parseCompareCommand, normalizeMixAllocations, mix parsing helpers
+│   └── ui/formatting.js      # formatMoney, keyboardFor, buildCaption, buildScenarioSummary, mix message/keyboard
 ├── package.json              # telegraf dependency, Node.js 24.x engine
 ├── Dockerfile                # node:24-alpine, npm ci --omit=dev
 ├── .nvmrc                    # Node version: 24
@@ -48,6 +51,8 @@ Use the existing modules for simulation, parsing, and formatting.
 ---
 
 ## index.js Architecture
+
+The sections below describe the bot as a whole. Sections 4, 5, 6, 7 and parts of 9 live in `src/` (see File Structure) and are imported by `index.js`, which re-exports them for the tests. Change them in their `src/` module, not in `index.js`.
 
 The file is organized in sections (marked with `// ─────...─────` separators):
 
@@ -227,7 +232,7 @@ userState.set(userId, { ...cur, newValue: x });
 ### Run Tests
 ```bash
 npm test
-# The test runner sets NODE_ENV=test before loading the bot.
+# index.test.js sets NODE_ENV=test before requiring the bot, so it never starts polling.
 ```
 
 ### Exported Functions (testable)
