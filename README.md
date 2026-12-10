@@ -28,6 +28,9 @@ Use this quick flow to evaluate the project in under a minute:
 ```text
 /start
 /dca 100 10 8 shock -30 at 3
+
+# With a -30% market crash at year 1.5 (week 78 in weekly mode)
+/dca 100 10 8 shock -30 at 1.5
 /compare voo qqq
 ```
 
@@ -208,6 +211,10 @@ Then open Telegram and send:
 ```
 
 ### Examples
+
+A fractional shock year maps to the corresponding period in the selected
+contribution frequency. In weekly mode, `1.5` years is `1.5 × 52 = 78` weeks,
+so the following command applies the shock at week 78:
 
 ```bash
 # Basic: $100/week for 10 years at 8% return
