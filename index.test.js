@@ -662,6 +662,30 @@ test("simulation keyboard uses mobile-friendly rows without changing actions", (
   }
 });
 
+test("simulation keyboard labels contribution buttons with the selected currency and interval", () => {
+  const usdWeekly = keyboardFor({
+    weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0,
+    shockPct: null, shockYear: null, currency: "usd", frequency: "weekly"
+  });
+  const chfMonthly = keyboardFor({
+    weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0,
+    shockPct: null, shockYear: null, currency: "chf", frequency: "monthly"
+  });
+  const usdActions = buttonActions(inlineRows(usdWeekly));
+  const chfActions = buttonActions(inlineRows(chfMonthly));
+  const usdLabels = inlineRows(usdWeekly).flat().map((button) => button.text);
+  const chfLabels = inlineRows(chfMonthly).flat().map((button) => button.text);
+
+  assert(usdLabels.includes("$-50/wk"));
+  assert(usdLabels.includes("$+50/wk"));
+  assert(chfLabels.includes("CHF -50/mo"));
+  assert(chfLabels.includes("CHF +50/mo"));
+  assert(usdActions.includes("amt:-50"));
+  assert(usdActions.includes("amt:+50"));
+  assert(chfActions.includes("amt:-50"));
+  assert(chfActions.includes("amt:+50"));
+});
+
 test("mix controls keyboard splits adjustment controls into mobile-friendly rows", () => {
   const kb = buildMixControlsKeyboard("60voo-40bnd");
   const rows = inlineRows(kb);
