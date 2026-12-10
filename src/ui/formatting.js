@@ -63,6 +63,9 @@ function keyboardFor(p, options, deps) {
   const opts = options || {};
   const shockOn = p.shockPct !== null && p.shockYear !== null;
   const { cta, hasSaved } = opts;
+  const currency = deps.CURRENCIES[p.currency] || deps.CURRENCIES.usd;
+  const currencyPrefix = opts.amountButtonsWithDollar === false ? "" : currency.symbol;
+  const interval = p.frequency === "monthly" ? "mo" : "wk";
 
   const journeyRows = [];
   if (cta && cta.label && cta.action) {
@@ -75,8 +78,8 @@ function keyboardFor(p, options, deps) {
 
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback("$-50/wk", "amt:-50"),
-      Markup.button.callback("$+50/wk", "amt:+50")
+      Markup.button.callback(`${currencyPrefix}-50/${interval}`, "amt:-50"),
+      Markup.button.callback(`${currencyPrefix}+50/${interval}`, "amt:+50")
     ],
     [
       Markup.button.callback("Yrs -1", "years:-1"),

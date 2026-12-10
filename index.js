@@ -753,7 +753,7 @@ function finalizeChartUrl(url) {
  * @returns {object} Telegraf Markup keyboard
  */
 function keyboardFor(p, options = {}) {
-  return formattingModule.keyboardFor(p, options, { Markup });
+  return formattingModule.keyboardFor(p, options, { Markup, CURRENCIES });
 }
 
 /**
