@@ -594,6 +594,19 @@ test("buildCaption escapes dynamic currency-formatted values in HTML captions", 
   }
 });
 
+test("buildCaption marks monthly recovery as approximate without changing weekly or unreached captions", () => {
+  const params = { weeklyAmount: 100, years: 1, annualReturnPct: 0, annualFeePct: 0, shockPct: -50, shockYear: 0 };
+  const weekly = simulateDCA({ ...params, frequency: "weekly" });
+  const monthly = simulateDCA({ ...params, frequency: "monthly" });
+  const unreached = simulateDCA({ ...params, years: 1, shockYear: 1, frequency: "monthly" });
+
+  assert.strictEqual(weekly.recoveryWeeks, 1);
+  assert.strictEqual(monthly.recoveryWeeks, 4);
+  assert(formattingModule.buildCaption(weekly, { escHtml, formatMoney }).includes("Recovery: 1 weeks"));
+  assert(formattingModule.buildCaption(monthly, { escHtml, formatMoney }).includes("Recovery: about 4 weeks"));
+  assert(formattingModule.buildCaption(unreached, { escHtml, formatMoney }).includes("Recovery: not reached"));
+});
+
 test("formatMixMessage escapes dynamic mix labels and money values", () => {
   const mixState = {
     mixName: "60% <VOO> & 40% BND",
